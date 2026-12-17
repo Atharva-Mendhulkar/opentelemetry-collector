@@ -12,7 +12,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime/debug"
 	"slices"
 	"sort"
@@ -606,19 +605,18 @@ func inlineReplaceWithFns(tmplFile, outputFile string, md Metadata, start, end, 
 		return err
 	}
 
-	re := regexp.MustCompile(fmt.Sprintf("%s[\\s\\S]*%s", start, end))
-	if !re.Match(readmeContents) {
+	startIdx := bytes.Index(readmeContents, []byte(start))
+	endIdx := bytes.LastIndex(readmeContents, []byte(end))
+	if startIdx < 0 || endIdx < 0 || endIdx < startIdx+len(start) {
 		if !required {
 			return nil
 		}
-		hasStart := bytes.Contains(readmeContents, []byte(start))
-		hasEnd := bytes.Contains(readmeContents, []byte(end))
 		switch {
-		case !hasStart && !hasEnd:
+		case startIdx < 0 && endIdx < 0:
 			return fmt.Errorf("cannot update %s: README has no %q / %q pair; add both markers with the start marker first", outputFile, start, end)
-		case !hasStart:
+		case startIdx < 0:
 			return fmt.Errorf("cannot update %s: README is missing the start marker %q", outputFile, start)
-		case !hasEnd:
+		case endIdx < 0:
 			return fmt.Errorf("cannot update %s: README is missing the end marker %q", outputFile, end)
 		default:
 			return fmt.Errorf("cannot update %s: %q must appear before %q", outputFile, start, end)
@@ -634,8 +632,12 @@ func inlineReplaceWithFns(tmplFile, outputFile string, md Metadata, start, end, 
 		return err
 	}
 
-	s := re.ReplaceAllString(string(readmeContents), string(buf))
-	if err := os.WriteFile(outputFile, []byte(s), 0o600); err != nil { // #nosec G703
+	endPos := endIdx + len(end)
+	out := make([]byte, 0, startIdx+len(buf)+len(readmeContents)-endPos)
+	out = append(out, readmeContents[:startIdx]...)
+	out = append(out, buf...)
+	out = append(out, readmeContents[endPos:]...)
+	if err := os.WriteFile(outputFile, out, 0o600); err != nil { // #nosec G703
 		return fmt.Errorf("failed writing %q: %w", outputFile, err)
 	}
 

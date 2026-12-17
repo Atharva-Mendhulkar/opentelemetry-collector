@@ -1963,6 +1963,32 @@ Some info about a component
 	}
 }
 
+func TestInlineReplaceWithFnsLiteralMarkersAndDollars(t *testing.T) {
+	tmpdir := t.TempDir()
+	readmeFile := filepath.Join(tmpdir, "README.md")
+	require.NoError(t, os.WriteFile(readmeFile, []byte("before\n[start]\nold\n[end]\nafter\n"), 0o600))
+
+	md := Metadata{
+		Type:        "example",
+		Description: "preserve $1 and ${VAR} literally",
+		Status: &Status{
+			DisableCodeCov: true,
+			Class:          "receiver",
+		},
+	}
+
+	err := inlineReplaceWithFns("templates/readme.md.tmpl", readmeFile, md, "[start]", "[end]", "metadata", "go.opentelemetry.io/collector", nil, true)
+	require.NoError(t, err)
+
+	got, err := os.ReadFile(filepath.Clean(readmeFile))
+	require.NoError(t, err)
+	assert.Contains(t, string(got), "preserve $1 and ${VAR} literally")
+	assert.Contains(t, string(got), "before\n")
+	assert.Contains(t, string(got), "\nafter\n")
+	assert.NotContains(t, string(got), "[start]")
+	assert.NotContains(t, string(got), "[end]")
+}
+
 func TestGenerateStatusMetadata(t *testing.T) {
 	tests := []struct {
 		name     string
